@@ -11,6 +11,7 @@
 *.yaml text eol=lf
 *.gz binary
 *.zip binary
+*.dll binary
 *.ttf binary
 *.otf binary
 *.ttc binary

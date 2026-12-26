@@ -27,11 +27,11 @@
 | `vendor/bepinex/` | BepInEx 元数据、预置配置与许可证（归档不纳入仓库） |
 | `vendor/fonts/` | 内建 Noto Sans SC 中文字体与 OFL 许可 |
 | `docs/` | 架构、提取、翻译、开发指南与术语表 |
-| `dist/` | 本地构建输出（发行包由 Releases 分发，不入库） |
+| `dist/` | 本地构建输出；`dist/BepInEx/plugins/NatsunoAtoZh/` 的 DLL 入库供 CI 打包，zip 由 Releases 分发 |
 
 ## 构建
 
-需要 Windows、.NET SDK（可编译 net6.0）、Python 3.10+（已安装 `tools/requirements.txt`）和本地 `game/`（含 BepInEx 6 IL2CPP 与生成的 interop 程序集）。BepInEx 归档由构建脚本按 `vendor/bepinex/manifest.json` 下载并校验 SHA256。
+需要 Windows、.NET SDK（可编译 net6.0）、Python 3.10+（已安装 `tools/requirements.txt`）和本地 `game/`（含 BepInEx 6 IL2CPP 与生成的 interop 程序集）。BepInEx 归档由打包脚本按 `vendor/bepinex/manifest.json` 下载并校验 SHA256。
 
 ```powershell
 pwsh build/build.ps1          # 编译并暂存

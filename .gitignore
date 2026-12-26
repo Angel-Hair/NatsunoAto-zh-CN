@@ -7,7 +7,8 @@
 # Generated translation work files (batches, extracted source units, dumps)
 /build/gen/
 /build/staging/
-/dist/
+/dist/NatsunoAtoZh/
+/dist/*.sha256
 /vendor/bepinex/downloads/
 /dump/
 /translations/raw/

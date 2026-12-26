@@ -6,7 +6,7 @@
 
 | 依赖 | 要求 | 说明 |
 |---|---|---|
-| 操作系统 | Windows | 构建脚本使用 PowerShell 和 `Compress-Archive`；检查脚本可跨平台运行 |
+| 操作系统 | Windows | 本地编译脚本使用 PowerShell；打包与检查脚本可跨平台运行 |
 | .NET SDK | 能编译 `net6.0` 目标 | 已用 SDK 7.0 / 9.0 验证；目标框架保持 `net6.0` 与游戏运行时一致 |
 | Python | 3.10+ | 3.12 已验证；`tools/requirements.txt` 固定 UnityPy 与 fonttools 版本 |
 | 游戏 | 原版 ver1.0.13 | 放在仓库的 `game/`（已在 `.gitignore` 中忽略） |
@@ -36,8 +36,10 @@ pwsh build/build.ps1 -Pack
 - 插件版本号只在 `src/NatsunoAtoZh/Plugin.cs` 的 `PluginVersion` 中维护；构建脚本读取它来命名暂存包和 zip。
 - BepInEx 版本、下载地址、SHA256 和预置配置路径在 `vendor/bepinex/manifest.json` 中维护；归档缓存位于 `vendor/bepinex/downloads/`（忽略入库）。
 - 构建前会校验字体 SHA256、运行 `python tools/fonts.py check`，并通过 `dotnet build` 编译插件。
-- 可选参数：`-GameDir <路径>` 指定游戏目录；`-BepInExZip <路径>` 使用本地归档；`-NoDownload` 禁止下载（缓存缺失时报错）；`-Pack` 生成 `dist/NatsunoAtoZh-<版本>.zip`。
-- 暂存目录为 `dist/NatsunoAtoZh/`，包含 BepInEx 运行时、预置 `BepInEx.cfg`、插件 DLL、字体、译文、安装说明与许可证。`dist/*.zip` 不提交到 Git，发行包通过 GitHub Releases 分发。
+- 构建成功后会把 DLL 复制到 `dist/BepInEx/plugins/NatsunoAtoZh/NatsunoAtoZh.dll`，并生成 `build-info.json`（记录版本、源码哈希、DLL 哈希和 BepInEx 信息）。这两个文件需要提交到 Git，供公开 CI 校验和打包。
+- 可选参数：`-GameDir <路径>` 指定游戏目录；`-BepInExZip <路径>` 使用本地归档；`-NoDownload` 禁止下载（缓存缺失时报错）；`-Pack` 调用 `build/package.py` 生成 `dist/NatsunoAtoZh-<版本>.zip` 和 `.sha256`。
+- 打包逻辑统一在 `build/package.py`：读取上述入库 DLL，按 `vendor/bepinex/manifest.json` 下载并校验 BepInEx，在 `build/gen/package/` 暂存并生成 zip。`dist/*.zip`、`.sha256` 与暂存目录不提交到 Git，发行包通过 GitHub Releases 分发。
+- 源码或 csproj 变化后需要重新运行 `pwsh build/build.ps1` 并提交更新后的 DLL 与 `build-info.json`；可用 `python build/package.py --verify-source` 在本地或 CI 校验一致。
 
 ## 校验与测试
 
@@ -45,12 +47,14 @@ pwsh build/build.ps1 -Pack
 python tools/l10n.py verify
 python tools/fonts.py check
 python -m unittest discover -s tests -v
+python build/package.py --verify-source
 ```
 
 - `verify` 校验译文 JSONL、记录键分片、占位符、假名、换行和覆盖率。仓库内没有 `build/gen/` 时会自动回退到最新 `sources/` 快照。
 - `fonts.py check` 校验内置字体覆盖全部译文用字和当前源索引用字。
 - `tests/` 是 Python 标准库 `unittest`，不需要游戏文件，可在公开 CI 上运行。
-- 公开 CI（`.github/workflows/checks.yml`）只执行以上检查；完整插件编译需要本地游戏生成的 interop 程序集，建议在发布前本地执行。若需要自动构建，可配置带游戏的 Windows 自托管 Runner。
+- 公开 CI（`.github/workflows/checks.yml`）只执行以上检查；完整插件编译需要本地游戏生成的 interop 程序集，建议在发布前本地执行。
+- 发布 GitHub Release 后，`.github/workflows/release.yml` 会校验并打包入库 DLL，再自动把 zip 与 `.sha256` 附加到该 Release；`workflow_dispatch` 可用于先验证打包流程。
 
 ## 调试
 
@@ -75,9 +79,10 @@ python -m unittest discover -s tests -v
 
 1. 更新 `src/NatsunoAtoZh/Plugin.cs` 的 `PluginVersion`。
 2. 在 [CHANGELOG.md](../CHANGELOG.md) 记录变更。
-3. 运行校验与测试，再执行 `pwsh build/build.ps1 -Pack`。
+3. 运行校验与测试，再执行 `pwsh build/build.ps1` 更新入库 DLL 与 `build-info.json`。
+4. 提交源码与 `dist/BepInEx/plugins/NatsunoAtoZh/` 下的产物，打 tag 并发布 Release；自动 Release 工作流会打包并附加 zip 与 `.sha256`。本地可用 `pwsh build/build.ps1 -Pack` 先验证打包。
 
-> 不要上传游戏文件、interop 程序集、日志、dump 或源代码之外的构建缓存。
+> 不要上传游戏文件、interop 程序集、日志、dump 或 `dist/BepInEx/plugins/NatsunoAtoZh/` 之外的构建缓存。
 
 ## 版本与依赖维护
 

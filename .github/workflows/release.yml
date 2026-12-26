@@ -1,0 +1,51 @@
+name: Release
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  check:
+    uses: ./.github/workflows/checks.yml
+
+  package:
+    needs: check
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - uses: actions/cache@v4
+        with:
+          path: vendor/bepinex/downloads
+          key: bepinex-${{ hashFiles('vendor/bepinex/manifest.json') }}
+      - name: Package
+        run: |
+          set -e
+          VER="${GITHUB_REF_NAME#v}"
+          if [[ "$VER" =~ ^[0-9]+(\.[0-9]+)*$ ]]; then
+            python build/package.py --expect-version "$VER" --out dist
+          else
+            python build/package.py --out dist
+          fi
+      - name: Attach to release
+        if: github.event_name == 'release'
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/NatsunoAtoZh-*.zip
+            dist/NatsunoAtoZh-*.zip.sha256
+          fail_on_unmatched_files: true
+      - name: Upload workflow artifact
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-package
+          path: |
+            dist/NatsunoAtoZh-*.zip
+            dist/NatsunoAtoZh-*.zip.sha256

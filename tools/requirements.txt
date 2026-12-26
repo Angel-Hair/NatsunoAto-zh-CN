@@ -1,0 +1,7 @@
+# Source extraction dependencies.
+# Only needed for `python tools/l10n.py extract` / `python tools/extract_sources.py`.
+# The runtime plugin and release package do not depend on Python packages.
+UnityPy==1.25.4
+
+# Font coverage check used before packaging and by `python tools/fonts.py check`.
+fonttools==4.51.0

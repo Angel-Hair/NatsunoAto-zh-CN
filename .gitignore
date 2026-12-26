@@ -1,0 +1,32 @@
+# Game files — never tracked
+/game/
+
+# Scratch / analysis (dumps, cloned references, generated files)
+/.tmp/
+
+# Generated translation work files (batches, extracted source units, dumps)
+/build/gen/
+/build/staging/
+/dist/
+/vendor/bepinex/downloads/
+/dump/
+/translations/raw/
+
+# Binary archives are never source. Releases are attached to GitHub Releases.
+*.zip
+*.7z
+
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+
+# .NET
+bin/
+obj/
+
+# OS / editor
+.DS_Store
+Thumbs.db

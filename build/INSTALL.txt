@@ -1,0 +1,9 @@
+NatsunoAto 简体中文汉化（适配游戏 ver1.0.13）
+
+1. 关闭游戏。
+2. 将压缩包中的全部文件和文件夹解压到游戏根目录（与 NatsunoAto.exe 同级），覆盖同名文件。
+3. 启动游戏。首次启动可能需要等待 BepInEx 准备运行环境。
+
+本包已内置 BepInEx 6，无需另行安装。
+
+卸载：删除 BepInEx/plugins/NatsunoAtoZh 文件夹。若确认没有其他 BepInEx 插件，也可一并删除 BepInEx、dotnet、winhttp.dll、doorstop_config.ini、.doorstop_version。

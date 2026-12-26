@@ -71,27 +71,13 @@ python -m unittest discover -s tests -v
 - `dump/tofu.tsv`：缺失字形码点、文本与组件路径。
 - `BepInEx/LogOutput.log`：插件加载、字体创建、Hook 成败的第一手日志。
 
-## 实机回归清单
-
-每次改动运行时 Hook、匹配或字体逻辑后，至少检查：
-
-- [ ] 启动到标题画面，无崩溃；日志中 Hook 与字体初始化成功。
-- [ ] 标题、主菜单、设置、存档界面文本正常。
-- [ ] 对话字幕、选项、说话人名翻译正确；打字机逐字显示时没有半句误翻。
-- [ ] `TIPS:` 提示正文翻译且前缀保留。
-- [ ] 料理结果、计数器、日期等运行时拼接文本翻译正确，不出现半中半日。
-- [ ] 中文使用中文字体且无缺字；日文原文恢复游戏原字体。
-- [ ] 旧版 UGUI `Text` 文本能翻译且文字不消失。
-- [ ] 存档/读档、切换场景、退出重进后仍能翻译；未命中文本写入 dump。
-- [ ] `Font.Debug` 下检查 `dump/tofu.tsv` 为空或确认缺字来源。
-
-## 发布流程
+## 发布前流程
 
 1. 更新 `src/NatsunoAtoZh/Plugin.cs` 的 `PluginVersion`。
 2. 在 [CHANGELOG.md](../CHANGELOG.md) 记录变更。
 3. 运行校验与测试，再执行 `pwsh build/build.ps1 -Pack`。
-4. 打 tag（`v<版本>`），在 GitHub 创建 Release，上传 `dist/NatsunoAtoZh-<版本>.zip` 并附 SHA256SUMS。
-5. 不要上传游戏文件、interop 程序集、日志、dump 或源代码之外的构建缓存。
+
+> 不要上传游戏文件、interop 程序集、日志、dump 或源代码之外的构建缓存。
 
 ## 版本与依赖维护
 

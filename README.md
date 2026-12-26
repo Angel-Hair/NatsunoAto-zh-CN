@@ -40,10 +40,6 @@ pwsh build/build.ps1 -Pack    # 另生成发行 zip
 
 完整环境准备、调试与发布流程见 [docs/development.md](docs/development.md)。
 
-## 文档
-
-[架构](docs/architecture.md) · [源文本提取](docs/extraction.md) · [翻译流程](docs/translation.md) · [术语表](docs/glossary.md) · [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md)
-
 ## 说明
 
 非官方汉化项目，与原作者及发行方无关。游戏文本与素材的权利归原作者所有；译文数据包含运行时匹配所需的原文与中文译文。自有代码与文档以 MIT 许可发布，内置 BepInEx 的许可见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。

@@ -14,7 +14,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "natsunoato.zh";
     public const string PluginName = "NatsunoAto Chinese Localization";
-    public const string PluginVersion = "0.2.3";
+    public const string PluginVersion = "0.2.4";
 
     internal static ManualLogSource Logger;
     internal static string PluginDir;

@@ -16,6 +16,7 @@ internal sealed class ComponentTextState
     public bool HasFontBinding;
     public TMP_FontAsset OriginalFont;
     public Material OriginalMaterial;
+    public TMP_FontAsset AppliedChineseFont;
 
     public bool IsSweepUnchanged(string text, int fontId)
     {
@@ -43,6 +44,7 @@ internal sealed class ComponentTextState
         HasFontBinding = false;
         OriginalFont = null;
         OriginalMaterial = null;
+        AppliedChineseFont = null;
     }
 }
 

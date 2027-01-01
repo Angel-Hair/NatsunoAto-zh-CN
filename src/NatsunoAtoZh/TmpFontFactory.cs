@@ -13,7 +13,12 @@ internal static class TmpFontFactory
     private const int AtlasSize = 2048;
     private const string Probe = "夏之痕们这说时";
 
-    public static bool TryCreate(Font sourceFont, string label, ManualLogSource log, out TMP_FontAsset asset)
+    public static bool TryCreate(
+        Font sourceFont,
+        string label,
+        ManualLogSource log,
+        out TMP_FontAsset asset,
+        string assetName = null)
     {
         asset = null;
         if (sourceFont == null)
@@ -39,7 +44,9 @@ internal static class TmpFontFactory
                 return false;
             }
 
-            asset.name = "NatsunoAtoZh Chinese";
+            asset.name = string.IsNullOrEmpty(assetName)
+                ? "NatsunoAtoZh Chinese"
+                : assetName;
             asset.atlasPopulationMode = AtlasPopulationMode.Dynamic;
             asset.isMultiAtlasTexturesEnabled = true;
             asset.hideFlags = HideFlags.DontUnloadUnusedAsset;

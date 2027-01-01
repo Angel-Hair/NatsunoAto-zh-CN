@@ -71,6 +71,8 @@ internal static class Program
         Run("controlled composition rejects uncovered Japanese", CompositionRejectsUncoveredJapanese);
         Run("meal message uses Chinese word order", MealMessageUsesChineseWordOrder);
         Run("runtime emphasis alias remains supported", RuntimeEmphasisAliasWorks);
+        Run("vertical font metrics normalize to a common scale", FontMetricsNormalizeToCommonScale);
+        Run("vertical font metrics signatures group matching metrics", FontMetricSignaturesGroupMatchingMetrics);
         Run("runtime output registry is bounded LRU", RuntimeOutputRegistryIsBounded);
         Run("font switch policy defers only during graphics rebuild", FontSwitchPolicyDefersOnlyDuringRebuild);
         Run("deferred queue deduplicates and drains", DeferredQueueDeduplicatesAndDrains);
@@ -304,6 +306,59 @@ internal static class Program
         registry.Add("d");
         Check(registry.Contains("b"), "touched entry was evicted");
         Check(!registry.Contains("c"), "least recently used entry was not evicted");
+    }
+
+    private static void FontMetricsNormalizeToCommonScale()
+    {
+        Check(FontVerticalMetrics.TryNormalize(
+            97.725105f, 53.672855f, -13.552247f, 45f, 29f, 0f,
+            0f, 0f, 0f, 0f, 0f, 0f, 0f, 61f, 1f, out var yumin),
+            "yumin metrics rejected");
+        Check(Approximately(yumin.LineHeight, 97.725105f / 61f, 0.00001f),
+            "yumin normalized line height " + yumin.LineHeight);
+
+        var scaled = yumin.ScaleFor(48f, 1f);
+        Check(Approximately(scaled.LineHeight, 97.725105f * 48f / 61f, 0.0001f),
+            "scaled line height " + scaled.LineHeight);
+        Check(Approximately(scaled.AscentLine, 53.672855f * 48f / 61f, 0.0001f),
+            "scaled ascent line " + scaled.AscentLine);
+
+        Check(FontVerticalMetrics.TryNormalize(
+            71.28f, 51.6f, -15.36f, 36f, 25f, 0f,
+            0f, 0f, 0f, 0f, 0f, 0f, 0f, 48f, 1f, out var mplus),
+            "mplus metrics rejected");
+        Check(!Approximately(mplus.LineHeight, yumin.LineHeight, 0.01f),
+            "different normalized line heights collapsed");
+        Check(!FontVerticalMetrics.TryNormalize(
+            1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f, 1f,
+            0f, 1f, out _),
+            "zero point size accepted");
+    }
+
+    private static void FontMetricSignaturesGroupMatchingMetrics()
+    {
+        Check(FontVerticalMetrics.TryNormalize(
+            97.725105f, 53.672855f, -13.552247f, 45f, 29f, 0f,
+            0f, 0f, 0f, 0f, 0f, 0f, 0f, 61f, 1f, out var first),
+            "first metrics rejected");
+        Check(FontVerticalMetrics.TryNormalize(
+            97.725105f, 53.672855f, -13.552247f, 45f, 29f, 0f,
+            0f, 0f, 0f, 0f, 0f, 0f, 0f, 122f, 2f, out var sameNormalized),
+            "same normalized metrics rejected");
+        Check(first.Signature() == sameNormalized.Signature(),
+            "same normalized metrics have different signatures");
+
+        Check(FontVerticalMetrics.TryNormalize(
+            71.28f, 51.6f, -15.36f, 36f, 25f, 0f,
+            0f, 0f, 0f, 0f, 0f, 0f, 0f, 48f, 1f, out var other),
+            "other metrics rejected");
+        Check(first.Signature() != other.Signature(),
+            "different normalized metrics share a signature");
+    }
+
+    private static bool Approximately(float actual, float expected, float tolerance)
+    {
+        return Math.Abs(actual - expected) <= tolerance;
     }
 
     private static void FontSwitchPolicyDefersOnlyDuringRebuild()

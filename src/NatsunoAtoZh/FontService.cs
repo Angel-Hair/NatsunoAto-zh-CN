@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
@@ -16,8 +17,18 @@ internal sealed class FontService
     private readonly string _pluginDir;
     private readonly string _overridePath;
     private readonly TranslationCatalog _catalog;
+    private readonly Dictionary<string, TMP_FontAsset> _metricVariants =
+        new Dictionary<string, TMP_FontAsset>(StringComparer.Ordinal);
+    private readonly Dictionary<int, TMP_FontAsset> _variantByOriginalId =
+        new Dictionary<int, TMP_FontAsset>();
+    private readonly HashSet<int> _chineseFontIds = new HashSet<int>();
 
     private TMP_FontAsset _tmpFont;
+    private Font _sourceFont;
+    private string _sourceLabel;
+    private FontVerticalMetrics _baseMetrics;
+    private bool _hasBaseMetrics;
+    private string _baseMetricsSignature;
     private string _requiredChars;
     private float _lastAttempt = -9999f;
     private bool _attempted;
@@ -25,6 +36,8 @@ internal sealed class FontService
     private bool _allFontsRegistered;
     private bool _warnedTmpSwitch;
     private bool _warnedRebuildSwitch;
+    private bool _warnedVariantLimit;
+    private const int MaxMetricVariants = 8;
 
     public FontService(
         ManualLogSource log,
@@ -122,6 +135,11 @@ internal sealed class FontService
             _tmpFont = asset;
             _globalRegistered = false;
             _allFontsRegistered = false;
+            _sourceFont = chosen.Font;
+            _sourceLabel = chosen.Label;
+            _chineseFontIds.Add(asset.GetInstanceID());
+            _hasBaseMetrics = TryReadMetrics(asset, out _baseMetrics);
+            _baseMetricsSignature = _hasBaseMetrics ? _baseMetrics.Signature() : null;
 
             FontDiagnostics.Info(
                 "Selected Chinese font " + chosen.Label +
@@ -156,6 +174,211 @@ internal sealed class FontService
         }
     }
 
+    private static bool TryReadMetrics(TMP_FontAsset font, out FontVerticalMetrics metrics)
+    {
+        metrics = default;
+        if (font == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var info = font.faceInfo;
+            return FontVerticalMetrics.TryNormalize(
+                info.lineHeight,
+                info.ascentLine,
+                info.descentLine,
+                info.capLine,
+                info.meanLine,
+                info.baseline,
+                info.superscriptOffset,
+                info.superscriptSize,
+                info.subscriptOffset,
+                info.subscriptSize,
+                info.underlineOffset,
+                info.underlineThickness,
+                info.strikethroughOffset,
+                info.pointSize,
+                info.scale,
+                out metrics);
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool ApplyMetrics(TMP_FontAsset font, FontVerticalMetrics metrics)
+    {
+        if (font == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var info = font.faceInfo;
+            var scaled = metrics.ScaleFor(info.pointSize, info.scale);
+            info.lineHeight = scaled.LineHeight;
+            info.ascentLine = scaled.AscentLine;
+            info.descentLine = scaled.DescentLine;
+            info.capLine = scaled.CapLine;
+            info.meanLine = scaled.MeanLine;
+            info.baseline = scaled.Baseline;
+            info.superscriptOffset = scaled.SuperscriptOffset;
+            info.superscriptSize = scaled.SuperscriptSize;
+            info.subscriptOffset = scaled.SubscriptOffset;
+            info.subscriptSize = scaled.SubscriptSize;
+            info.underlineOffset = scaled.UnderlineOffset;
+            info.underlineThickness = scaled.UnderlineThickness;
+            info.strikethroughOffset = scaled.StrikethroughOffset;
+            font.faceInfo = info;
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private bool IsChineseFont(TMP_FontAsset font)
+    {
+        if (font == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            return _chineseFontIds.Contains(font.GetInstanceID());
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
+    /// Pick the Chinese TMP font variant whose normalized vertical metrics
+    /// match the original game font. Variants are created lazily from the
+    /// selected Chinese source font and cached by normalized metrics.
+    /// </summary>
+    private bool TryResolveChineseFont(
+        TMP_FontAsset originalFont,
+        bool allowCreate,
+        out TMP_FontAsset font)
+    {
+        font = _tmpFont;
+        if (_tmpFont == null)
+        {
+            return false;
+        }
+
+        if (originalFont == null)
+        {
+            return true;
+        }
+
+        int originalId;
+        try
+        {
+            originalId = originalFont.GetInstanceID();
+        }
+        catch
+        {
+            return true;
+        }
+
+        if (originalId == _tmpFont.GetInstanceID())
+        {
+            return true;
+        }
+
+        if (IsChineseFont(originalFont))
+        {
+            font = originalFont;
+            return true;
+        }
+
+        if (_variantByOriginalId.TryGetValue(originalId, out var cached))
+        {
+            font = cached;
+            return true;
+        }
+
+        if (!TryReadMetrics(originalFont, out var metrics))
+        {
+            return true;
+        }
+
+        var signature = metrics.Signature();
+        if (!string.IsNullOrEmpty(_baseMetricsSignature) &&
+            string.Equals(signature, _baseMetricsSignature, StringComparison.Ordinal))
+        {
+            _variantByOriginalId[originalId] = _tmpFont;
+            return true;
+        }
+
+        if (_metricVariants.TryGetValue(signature, out var existing))
+        {
+            _variantByOriginalId[originalId] = existing;
+            font = existing;
+            return true;
+        }
+
+        if (!allowCreate)
+        {
+            return false;
+        }
+
+        if (_sourceFont == null || _metricVariants.Count >= MaxMetricVariants)
+        {
+            if (!_warnedVariantLimit)
+            {
+                _warnedVariantLimit = true;
+                FontDiagnostics.Warn(
+                    "Vertical-metrics font variant limit reached; falling back to the base Chinese font.");
+            }
+
+            _metricVariants[signature] = _tmpFont;
+            _variantByOriginalId[originalId] = _tmpFont;
+            return true;
+        }
+
+        var originalName = "font";
+        try
+        {
+            originalName = originalFont.name;
+        }
+        catch
+        {
+            // Diagnostics only.
+        }
+
+        var variantName = "NatsunoAtoZh Chinese (" + originalName + ")";
+        if (TmpFontFactory.TryCreate(
+                _sourceFont, _sourceLabel, _log, out var variant, variantName) &&
+            ApplyMetrics(variant, metrics))
+        {
+            _chineseFontIds.Add(variant.GetInstanceID());
+            _metricVariants[signature] = variant;
+            _variantByOriginalId[originalId] = variant;
+            FontDiagnostics.Info(
+                "Created metric-matched Chinese font variant for " + originalName +
+                " (normalized lineHeight=" + metrics.LineHeight.ToString("F4") + ")");
+            font = variant;
+            return true;
+        }
+
+        FontDiagnostics.Warn(
+            "Could not create metric-matched Chinese font variant for " +
+            originalName + "; using the base Chinese font.");
+        _metricVariants[signature] = _tmpFont;
+        _variantByOriginalId[originalId] = _tmpFont;
+        return true;
+    }
+
     /// <summary>
     /// Query whether applying the requested font plan would change the TMP
     /// component. Mirrors the early-return conditions of ApplyTmpFont without
@@ -174,11 +397,23 @@ internal sealed class FontService
 
         try
         {
-            var asset = _tmpFont;
             var currentFont = text.font;
             var currentMaterial = text.fontSharedMaterial;
             if (chinese)
             {
+                var originalFont = state.HasFontBinding
+                    ? state.OriginalFont
+                    : currentFont;
+                if (!TryResolveChineseFont(originalFont, allowCreate: false, out var asset))
+                {
+                    return true;
+                }
+
+                if (asset == null)
+                {
+                    return false;
+                }
+
                 var fontDifferent = currentFont == null ||
                                     currentFont.GetInstanceID() != asset.GetInstanceID();
                 var assetMaterial = asset.material;
@@ -190,7 +425,7 @@ internal sealed class FontService
 
             return state.HasFontBinding &&
                    currentFont != null &&
-                   currentFont.GetInstanceID() == asset.GetInstanceID();
+                   IsChineseFont(currentFont);
         }
         catch
         {
@@ -229,13 +464,21 @@ internal sealed class FontService
         var changed = false;
         try
         {
-            var asset = _tmpFont;
-            var assetMaterial = asset.material;
             var currentFont = text.font;
             var currentMaterial = text.fontSharedMaterial;
 
             if (chinese)
             {
+                var originalFont = state.HasFontBinding
+                    ? state.OriginalFont
+                    : currentFont;
+                if (!TryResolveChineseFont(originalFont, allowCreate: true, out var asset) ||
+                    asset == null)
+                {
+                    asset = _tmpFont;
+                }
+
+                var assetMaterial = asset.material;
                 var fontDifferent = currentFont == null ||
                                     currentFont.GetInstanceID() != asset.GetInstanceID();
                 var materialDifferent = assetMaterial != null &&
@@ -243,24 +486,33 @@ internal sealed class FontService
                                          currentMaterial.GetInstanceID() != assetMaterial.GetInstanceID());
                 if (!fontDifferent && !materialDifferent)
                 {
+                    if (state.HasFontBinding)
+                    {
+                        state.AppliedChineseFont = asset;
+                    }
+
                     return false;
                 }
 
                 if (fontDifferent)
                 {
-                    if (!state.HasFontBinding)
+                    if (!state.HasFontBinding && !IsChineseFont(currentFont))
                     {
-                        var alreadyOurs = currentFont != null &&
-                                          currentFont.GetInstanceID() == asset.GetInstanceID();
-                        if (!alreadyOurs)
-                        {
-                            state.OriginalFont = currentFont;
-                            state.OriginalMaterial = currentMaterial;
-                            state.HasFontBinding = true;
-                        }
+                        state.OriginalFont = currentFont;
+                        state.OriginalMaterial = currentMaterial;
+                        state.HasFontBinding = true;
+                    }
+
+                    if (state.HasFontBinding)
+                    {
+                        state.AppliedChineseFont = asset;
                     }
 
                     text.font = asset;
+                }
+                else if (state.HasFontBinding)
+                {
+                    state.AppliedChineseFont = asset;
                 }
 
                 if (assetMaterial != null)
@@ -275,7 +527,7 @@ internal sealed class FontService
                 if (state.HasFontBinding)
                 {
                     var stillChinese = currentFont != null &&
-                                       currentFont.GetInstanceID() == asset.GetInstanceID();
+                                       IsChineseFont(currentFont);
                     if (stillChinese)
                     {
                         if (state.OriginalFont != null)
@@ -295,7 +547,7 @@ internal sealed class FontService
                 }
 
                 if (text.font != null &&
-                    FontRegistry.EnsureFallback(text.font, asset, _log))
+                    FontRegistry.EnsureFallback(text.font, _tmpFont, _log))
                 {
                     changed = true;
                 }

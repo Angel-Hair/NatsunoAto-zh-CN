@@ -68,7 +68,7 @@ python build/package.py --verify-source
 | `General.SweepIntervalSeconds` | 定时扫描间隔，默认 2 秒 |
 | `Font.Path` | 指定自定义 TTF/OTF/TTC；留空使用内置 Noto Sans SC |
 | `Font.Debug` | 记录字体候选、字体切换和逐文本字形校验 |
-| `Text.Debug` | 对每个组件与原文记录一次翻译来源（`parse`、`settext`、`onenable`、`sweep` 等） |
+| `Text.Debug` | 对每个组件与输入记录一次解析决策（来源、`ResolutionKind`/规则、字体计划、是否因图形重建延迟） |
 
 诊断文件：
 

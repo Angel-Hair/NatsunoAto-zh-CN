@@ -2,6 +2,7 @@ using System;
 using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
+using UnityEngine.UI;
 
 namespace NatsunoAtoZh;
 
@@ -23,6 +24,7 @@ internal sealed class FontService
     private bool _globalRegistered;
     private bool _allFontsRegistered;
     private bool _warnedTmpSwitch;
+    private bool _warnedRebuildSwitch;
 
     public FontService(
         ManualLogSource log,
@@ -155,6 +157,48 @@ internal sealed class FontService
     }
 
     /// <summary>
+    /// Query whether applying the requested font plan would change the TMP
+    /// component. Mirrors the early-return conditions of ApplyTmpFont without
+    /// mutating anything, so the pipeline can defer changes that would occur
+    /// while CanvasUpdateRegistry is rebuilding graphics.
+    /// </summary>
+    public bool WouldChangeFont(
+        TMP_Text text,
+        ComponentTextState state,
+        bool chinese)
+    {
+        if (text == null || state == null || _tmpFont == null)
+        {
+            return false;
+        }
+
+        try
+        {
+            var asset = _tmpFont;
+            var currentFont = text.font;
+            var currentMaterial = text.fontSharedMaterial;
+            if (chinese)
+            {
+                var fontDifferent = currentFont == null ||
+                                    currentFont.GetInstanceID() != asset.GetInstanceID();
+                var assetMaterial = asset.material;
+                var materialDifferent = assetMaterial != null &&
+                                        (currentMaterial == null ||
+                                         currentMaterial.GetInstanceID() != assetMaterial.GetInstanceID());
+                return fontDifferent || materialDifferent;
+            }
+
+            return state.HasFontBinding &&
+                   currentFont != null &&
+                   currentFont.GetInstanceID() == asset.GetInstanceID();
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    /// <summary>
     /// Assign the built-in font when the resolved text needs Han glyphs, or
     /// restore the game's original font otherwise. The original font/material
     /// binding lives in the component state, not in a second registry.
@@ -167,6 +211,18 @@ internal sealed class FontService
     {
         if (text == null || state == null || _tmpFont == null)
         {
+            return false;
+        }
+
+        if (CanvasUpdateRegistry.IsRebuildingGraphics())
+        {
+            if (!_warnedRebuildSwitch)
+            {
+                _warnedRebuildSwitch = true;
+                FontDiagnostics.Warn(
+                    "Refused to switch TMP font while Canvas graphics rebuild is active.");
+            }
+
             return false;
         }
 
@@ -293,6 +349,27 @@ internal sealed class FontService
         }
     }
 
+    /// <summary>
+    /// Explicitly mark the renderer material dirty. Only valid outside a
+    /// Canvas graphics rebuild; TMP silently ignores the request otherwise.
+    /// </summary>
+    public void MarkMaterialDirty(TMP_Text text)
+    {
+        if (text == null || CanvasUpdateRegistry.IsRebuildingGraphics())
+        {
+            return;
+        }
+
+        try
+        {
+            text.SetMaterialDirty();
+        }
+        catch
+        {
+            // The component may be mid-destruction.
+        }
+    }
+
     private static void MarkTmpDirty(TMP_Text text)
     {
         try
@@ -300,6 +377,7 @@ internal sealed class FontService
             text.havePropertiesChanged = true;
             text.SetVerticesDirty();
             text.SetLayoutDirty();
+            text.SetMaterialDirty();
         }
         catch
         {

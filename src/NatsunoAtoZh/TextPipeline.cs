@@ -29,6 +29,8 @@ internal sealed class TextPipeline
     private readonly FontService _fonts;
     private readonly TranslationCatalog _catalog;
     private readonly RuntimeOutputRegistry _runtimeOutputs;
+    private readonly DeferredQueue<TMP_Text> _deferred =
+        new DeferredQueue<TMP_Text>(text => text.GetInstanceID());
 
     public TextPipeline(
         TextResolver resolver,
@@ -87,25 +89,40 @@ internal sealed class TextPipeline
         }
 
         var resolution = _resolver.Resolve(current, MatchPolicy.Full, state.LastOutput);
+        var needsChineseFont = TextPolicies.NeedsChineseFont(resolution);
+        var rebuilding = CanvasUpdateRegistry.IsRebuildingGraphics();
+        var wouldChangeFont = _fonts != null &&
+                              _fonts.WouldChangeFont(text, state, needsChineseFont);
+        var deferred = TextPolicies.ShouldDeferFontSwitch(rebuilding, wouldChangeFont);
+        TextDiagnostics.Decision(origin, text, resolution, needsChineseFont, deferred);
+        if (deferred)
+        {
+            _deferred.Enqueue(text);
+            return;
+        }
+
         var textChanged = resolution.Changed;
         if (textChanged)
         {
             WriteTmpText(text, resolution.Output);
-            TextDiagnostics.Translation(origin, text, resolution);
         }
 
         RegisterRuntimeOutput(resolution);
         UpdateState(state, resolution);
 
-        var needsChineseFont = TextPolicies.NeedsChineseFont(resolution);
-        var fontChanged = _fonts != null &&
-                          _fonts.ApplyTmpFont(text, state, needsChineseFont, false);
-        if (refresh && (textChanged || fontChanged))
+        var fontChanged = false;
+        if (_fonts != null && !rebuilding)
+        {
+            fontChanged = _fonts.ApplyTmpFont(text, state, needsChineseFont, false);
+        }
+
+        if (refresh && !rebuilding && (textChanged || fontChanged))
         {
             _fonts?.RefreshTmp(text);
         }
 
         if (_fonts != null &&
+            !rebuilding &&
             _fonts.IsReady &&
             ShouldVerify(verify, needsChineseFont))
         {
@@ -140,19 +157,30 @@ internal sealed class TextPipeline
 
         var resolution = _resolver.Resolve(
             sourceText, MatchPolicy.SetText, state.LastOutput);
+        var needsChineseFont = TextPolicies.NeedsChineseFont(resolution);
+        var rebuilding = CanvasUpdateRegistry.IsRebuildingGraphics();
+        var wouldChangeFont = _fonts != null &&
+                              _fonts.WouldChangeFont(text, state, needsChineseFont);
+        var deferredFont = TextPolicies.ShouldDeferFontSwitch(rebuilding, wouldChangeFont);
+        TextDiagnostics.Decision(origin, text, resolution, needsChineseFont, deferredFont);
         if (resolution.Changed)
         {
             sourceText = resolution.Output;
-            TextDiagnostics.Translation(origin, text, resolution);
         }
 
         RegisterRuntimeOutput(resolution);
         UpdateState(state, resolution);
 
-        var needsChineseFont = TextPolicies.NeedsChineseFont(resolution);
         if (_fonts != null && (needsChineseFont || state.HasFontBinding))
         {
-            _fonts.ApplyTmpFont(text, state, needsChineseFont, false);
+            if (deferredFont)
+            {
+                _deferred.Enqueue(text);
+            }
+            else if (!rebuilding)
+            {
+                _fonts.ApplyTmpFont(text, state, needsChineseFont, false);
+            }
         }
     }
 
@@ -187,10 +215,15 @@ internal sealed class TextPipeline
 
         var resolution = _resolver.Resolve(
             value, MatchPolicy.Full, state?.LastOutput);
+        var needsChineseFont = TextPolicies.NeedsChineseFont(resolution);
+        var rebuilding = CanvasUpdateRegistry.IsRebuildingGraphics();
+        var wouldChangeFont = _fonts != null && tmp != null && state != null &&
+                              _fonts.WouldChangeFont(tmp, state, needsChineseFont);
+        var deferredFont = TextPolicies.ShouldDeferFontSwitch(rebuilding, wouldChangeFont);
+        TextDiagnostics.Decision("dialogue", tmp, resolution, needsChineseFont, deferredFont);
         if (resolution.Changed)
         {
             value = resolution.Output;
-            TextDiagnostics.Translation("dialogue", tmp, resolution);
         }
 
         RegisterRuntimeOutput(resolution);
@@ -199,11 +232,17 @@ internal sealed class TextPipeline
             UpdateState(state, resolution);
         }
 
-        var needsChineseFont = TextPolicies.NeedsChineseFont(resolution);
         if (_fonts != null && tmp != null && state != null &&
             (needsChineseFont || state.HasFontBinding))
         {
-            _fonts.ApplyTmpFont(tmp, state, needsChineseFont, false);
+            if (deferredFont)
+            {
+                _deferred.Enqueue(tmp);
+            }
+            else if (!rebuilding)
+            {
+                _fonts.ApplyTmpFont(tmp, state, needsChineseFont, false);
+            }
         }
     }
 
@@ -228,10 +267,11 @@ internal sealed class TextPipeline
         }
 
         var resolution = _resolver.Resolve(input, MatchPolicy.Full, state.LastOutput);
+        TextDiagnostics.Decision(
+            "ui-sweep", text, resolution, needsChineseFont: false, deferred: false);
         if (resolution.Changed)
         {
             WriteLegacyText(text, resolution.Output);
-            TextDiagnostics.Translation("ui-sweep", text, resolution);
         }
 
         RegisterRuntimeOutput(resolution);
@@ -240,6 +280,48 @@ internal sealed class TextPipeline
         if (TextPolicies.ShouldDump(resolution))
         {
             Dumper.Dump("legacy-sweep", resolution.Output);
+        }
+    }
+
+    /// <summary>
+    /// Re-apply text updates that were deferred because they would have
+    /// switched the TMP font/material inside a Canvas graphics rebuild.
+    /// Must be called from Update(), outside CanvasUpdateRegistry.PerformUpdate.
+    /// </summary>
+    public void ProcessDeferred()
+    {
+        if (!IsEnabled || Guard.InTranslation)
+        {
+            return;
+        }
+
+        if (_deferred.Count == 0 || CanvasUpdateRegistry.IsRebuildingGraphics())
+        {
+            return;
+        }
+
+        var targets = _deferred.Drain();
+        foreach (var text in targets)
+        {
+            if (text == null || !text.isActiveAndEnabled)
+            {
+                continue;
+            }
+
+            try
+            {
+                ApplyTmp(
+                    text,
+                    "deferred",
+                    refresh: true,
+                    TmpVerifyMode.ChineseOrDebug,
+                    dump: false);
+                _fonts?.MarkMaterialDirty(text);
+            }
+            catch
+            {
+                // The component may be mid-destruction; the next sweep retries.
+            }
         }
     }
 

@@ -49,6 +49,8 @@ public class Runner : MonoBehaviour
             }
         }
 
+        Plugin.Pipeline?.ProcessDeferred();
+
         if (Time.unscaledTime < _nextSweep)
         {
             return;

@@ -72,6 +72,8 @@ internal static class Program
         Run("meal message uses Chinese word order", MealMessageUsesChineseWordOrder);
         Run("runtime emphasis alias remains supported", RuntimeEmphasisAliasWorks);
         Run("runtime output registry is bounded LRU", RuntimeOutputRegistryIsBounded);
+        Run("font switch policy defers only during graphics rebuild", FontSwitchPolicyDefersOnlyDuringRebuild);
+        Run("deferred queue deduplicates and drains", DeferredQueueDeduplicatesAndDrains);
         Run("Han detection includes supplementary ideographs", HanDetectionCoversSupplementaryPlanes);
         Run("identity translations resolve stably", IdentityTranslationsResolveStably);
         Run("component last output is recognized after registry loss", ComponentLastOutputRecognized);
@@ -302,6 +304,47 @@ internal static class Program
         registry.Add("d");
         Check(registry.Contains("b"), "touched entry was evicted");
         Check(!registry.Contains("c"), "least recently used entry was not evicted");
+    }
+
+    private static void FontSwitchPolicyDefersOnlyDuringRebuild()
+    {
+        Check(TextPolicies.ShouldDeferFontSwitch(true, true),
+            "rebuild + font change should defer");
+        Check(!TextPolicies.ShouldDeferFontSwitch(true, false),
+            "rebuild without font change should not defer");
+        Check(!TextPolicies.ShouldDeferFontSwitch(false, true),
+            "normal font change should not defer");
+        Check(!TextPolicies.ShouldDeferFontSwitch(false, false),
+            "no-op update should not defer");
+    }
+
+    private sealed class FakeQueuedItem
+    {
+        public int Id;
+    }
+
+    private static void DeferredQueueDeduplicatesAndDrains()
+    {
+        var queue = new DeferredQueue<FakeQueuedItem>(item => item.Id);
+        var first = new FakeQueuedItem { Id = 1 };
+        var duplicate = new FakeQueuedItem { Id = 1 };
+        var second = new FakeQueuedItem { Id = 2 };
+        Check(!queue.Enqueue(null), "null item was queued");
+        Check(queue.Enqueue(first), "first item was not queued");
+        Check(!queue.Enqueue(duplicate), "duplicate key was queued");
+        Check(queue.Enqueue(second), "second item was not queued");
+        Check(queue.Count == 2, "unexpected queue count " + queue.Count);
+
+        var drained = queue.Drain();
+        Check(drained.Length == 2, "unexpected drained count " + drained.Length);
+        Check(drained[0] == first && drained[1] == second, "queue order changed");
+        Check(queue.Count == 0, "queue not empty after drain");
+        Check(queue.Enqueue(first), "queue could not be reused after drain");
+        Check(queue.Drain().Length == 1, "reused queue did not drain");
+
+        var broken = new DeferredQueue<FakeQueuedItem>(
+            _ => throw new InvalidOperationException("key failure"));
+        Check(!broken.Enqueue(first), "key failure was not ignored");
     }
 
     private static void CompositionTranslatesKnownSegments()

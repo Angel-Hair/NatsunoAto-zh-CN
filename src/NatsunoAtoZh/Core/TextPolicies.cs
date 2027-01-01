@@ -17,4 +17,16 @@ internal static class TextPolicies
     {
         return resolution.Kind == ResolutionKind.Translated && resolution.Changed;
     }
+
+    /// <summary>
+    /// TMP ignores SetMaterialDirty/SetVerticesDirty while
+    /// CanvasUpdateRegistry.IsRebuildingGraphics() is true. Any font or
+    /// material change requested from inside that window must wait for the
+    /// next frame.
+    /// </summary>
+    public static bool ShouldDeferFontSwitch(
+        bool rebuildingGraphics, bool wouldChangeFont)
+    {
+        return rebuildingGraphics && wouldChangeFont;
+    }
 }

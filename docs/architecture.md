@@ -26,6 +26,8 @@
 
 TMP 文本的翻译、字体切换、刷新、字形校验和未命中 dump 统一由 `TextPipeline` 执行，各 Hook 只声明触发来源；`Runner` 的定时扫描和旧版 UI Text 路径也复用同一解析与决策流程。这样新增或调整拦截点时不需要复制整套处理流程。
 
+`ParseInputText` 会在 `CanvasUpdateRegistry` 重建图形期间调用。此时 TMP 的 `SetMaterialDirty()` / `SetVerticesDirty()` 会直接返回，切换字体后 `CanvasRenderer` 可能仍绑定旧字体材质。因此 `TextPipeline` 在 `IsRebuildingGraphics()` 为真且本次解析需要改变字体或材质时，不执行文本/字体写入，而是把组件放入延迟队列；`Runner.Update` 在下一帧重建窗口之外重新执行完整解析、字体切换和刷新，并显式标记材质脏。该队列按组件实例去重，组件销毁或失活时丢弃，交给后续 `OnEnable` 或扫描处理。
+
 ## 匹配规则
 
 解析结果用 `ResolutionKind`（`Translated` / `KnownOutput` / `PartialOutput` / `Untranslated` / `Ignored`）和 `MatchRule` 显式表示，字体、dump、字形校验各自按结果策略判断，不再共用一个“chinese”布尔值：
@@ -73,7 +75,7 @@ TMP 文本的翻译、字体切换、刷新、字形校验和未命中 dump 统�
 
 字形诊断由 `[Font] Debug` 控制：开启后会记录字体候选、字体切换和逐文本字形校验。发生缺字时，缺失码点、文本和组件路径写入 `BepInEx/plugins/NatsunoAtoZh/dump/tofu.tsv` 并输出 warning；TMP sprite 标签产生的私用区占位符不算缺字。
 
-文本诊断由 `[Text] Debug` 控制：开启后对每个组件和原文只记录一次翻译来源（`parse`、`settext`、`onenable`、`sweep` 等）、解析结果类型/匹配规则、组件层级路径和原文/译文，用于确认某个界面是否被拦截到。
+文本诊断由 `[Text] Debug` 控制：开启后对每个组件和输入只记录一次决策（`parse`、`settext`、`onenable`、`sweep`、`deferred` 等来源）、解析结果类型/匹配规则、字体计划（`zh`/`orig`）、是否因图形重建而延迟、组件层级路径和原文/译文；最多记录 5000 条，达到上限时输出一次截断提示。
 
 插件加载、字体创建和 Hook 结果都会写入 `BepInEx/LogOutput.log`。这些日志是判断“插件没加载”“字体创建失败”还是“文本路径没覆盖到”的第一手依据。
 

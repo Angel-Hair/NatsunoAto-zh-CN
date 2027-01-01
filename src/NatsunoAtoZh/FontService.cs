@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using BepInEx.Logging;
 using TMPro;
 using UnityEngine;
@@ -15,7 +14,7 @@ internal sealed class FontService
     private readonly ManualLogSource _log;
     private readonly string _pluginDir;
     private readonly string _overridePath;
-    private readonly Dictionary<int, TmpBinding> _tmpBindings = new Dictionary<int, TmpBinding>();
+    private readonly TranslationCatalog _catalog;
 
     private TMP_FontAsset _tmpFont;
     private string _requiredChars;
@@ -24,20 +23,17 @@ internal sealed class FontService
     private bool _globalRegistered;
     private bool _allFontsRegistered;
     private bool _warnedTmpSwitch;
-    private bool _warnedFieldSwitch;
 
-    private sealed class TmpBinding
-    {
-        public TMP_Text Owner;
-        public TMP_FontAsset Font;
-        public Material Material;
-    }
-
-    public FontService(ManualLogSource log, string pluginDir, string overridePath)
+    public FontService(
+        ManualLogSource log,
+        string pluginDir,
+        string overridePath,
+        TranslationCatalog catalog)
     {
         _log = log;
         _pluginDir = pluginDir;
         _overridePath = overridePath;
+        _catalog = catalog;
     }
 
     public bool IsReady => _tmpFont != null;
@@ -66,7 +62,7 @@ internal sealed class FontService
             var requiredChars = _requiredChars;
             if (string.IsNullOrEmpty(requiredChars))
             {
-                requiredChars = TranslationStore.CollectTranslationCharacters();
+                requiredChars = _catalog?.CollectTranslationCharacters() ?? string.Empty;
                 if (string.IsNullOrEmpty(requiredChars))
                 {
                     requiredChars = FallbackRequiredChars;
@@ -159,12 +155,17 @@ internal sealed class FontService
     }
 
     /// <summary>
-    /// Assign the built-in font to translated Chinese text or restore the game's
-    /// original font for Japanese text. Returns true when the component changed.
+    /// Assign the built-in font when the resolved text needs Han glyphs, or
+    /// restore the game's original font otherwise. The original font/material
+    /// binding lives in the component state, not in a second registry.
     /// </summary>
-    public bool ApplyTmpFont(TMP_Text text, bool chinese, bool refresh)
+    public bool ApplyTmpFont(
+        TMP_Text text,
+        ComponentTextState state,
+        bool chinese,
+        bool refresh)
     {
-        if (text == null || _tmpFont == null)
+        if (text == null || state == null || _tmpFont == null)
         {
             return false;
         }
@@ -191,12 +192,18 @@ internal sealed class FontService
 
                 if (fontDifferent)
                 {
-                    _tmpBindings[text.GetInstanceID()] = new TmpBinding
+                    if (!state.HasFontBinding)
                     {
-                        Owner = text,
-                        Font = currentFont,
-                        Material = currentMaterial,
-                    };
+                        var alreadyOurs = currentFont != null &&
+                                          currentFont.GetInstanceID() == asset.GetInstanceID();
+                        if (!alreadyOurs)
+                        {
+                            state.OriginalFont = currentFont;
+                            state.OriginalMaterial = currentMaterial;
+                            state.HasFontBinding = true;
+                        }
+                    }
+
                     text.font = asset;
                 }
 
@@ -209,27 +216,26 @@ internal sealed class FontService
             }
             else
             {
-                var id = text.GetInstanceID();
-                if (_tmpBindings.TryGetValue(id, out var binding))
+                if (state.HasFontBinding)
                 {
                     var stillChinese = currentFont != null &&
                                        currentFont.GetInstanceID() == asset.GetInstanceID();
                     if (stillChinese)
                     {
-                        if (binding.Font != null)
+                        if (state.OriginalFont != null)
                         {
-                            text.font = binding.Font;
+                            text.font = state.OriginalFont;
                         }
 
-                        if (binding.Material != null)
+                        if (state.OriginalMaterial != null)
                         {
-                            text.fontSharedMaterial = binding.Material;
+                            text.fontSharedMaterial = state.OriginalMaterial;
                         }
 
                         changed = true;
                     }
 
-                    _tmpBindings.Remove(id);
+                    state.ClearFontBinding();
                 }
 
                 if (text.font != null &&
@@ -258,34 +264,6 @@ internal sealed class FontService
             {
                 _warnedTmpSwitch = true;
                 FontDiagnostics.Warn("TMP font switch failed: " + e.Message);
-            }
-        }
-
-        return changed;
-    }
-
-    public bool ApplyFieldFont(PixelCrushers.UITextField field, bool chinese)
-    {
-        if (field == null)
-        {
-            return false;
-        }
-
-        var changed = false;
-        try
-        {
-            var tmp = field.textMeshProUGUI;
-            if (tmp != null)
-            {
-                changed |= ApplyTmpFont(tmp, chinese, false);
-            }
-        }
-        catch (Exception e)
-        {
-            if (!_warnedFieldSwitch)
-            {
-                _warnedFieldSwitch = true;
-                FontDiagnostics.Warn("UITextField TMP font switch failed: " + e.Message);
             }
         }
 
@@ -359,34 +337,6 @@ internal sealed class FontService
             }
 
             FontDiagnostics.ReportMissing("tmp", missing, source, text);
-        }
-    }
-
-    public void PruneBindings()
-    {
-        PruneTmpBindings();
-    }
-
-    private void PruneTmpBindings()
-    {
-        List<int> dead = null;
-        foreach (var pair in _tmpBindings)
-        {
-            if (pair.Value.Owner == null)
-            {
-                dead ??= new List<int>();
-                dead.Add(pair.Key);
-            }
-        }
-
-        if (dead == null)
-        {
-            return;
-        }
-
-        foreach (var id in dead)
-        {
-            _tmpBindings.Remove(id);
         }
     }
 

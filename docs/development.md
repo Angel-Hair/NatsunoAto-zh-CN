@@ -7,7 +7,7 @@
 | 依赖 | 要求 | 说明 |
 |---|---|---|
 | 操作系统 | Windows | 本地编译脚本使用 PowerShell；打包与检查脚本可跨平台运行 |
-| .NET SDK | 能编译 `net6.0` 目标 | 已用 SDK 7.0 / 9.0 验证；目标框架保持 `net6.0` 与游戏运行时一致 |
+| .NET SDK | 能编译 `net6.0` 目标；核心逻辑测试目标 `net8.0` | 已用 SDK 9.0 验证；插件目标框架保持 `net6.0` 与游戏运行时一致 |
 | Python | 3.10+ | 3.12 已验证；`tools/requirements.txt` 固定 UnityPy 与 fonttools 版本 |
 | 游戏 | 原版 ver1.0.13 | 放在仓库的 `game/`（已在 `.gitignore` 中忽略） |
 | BepInEx | 见 `vendor/bepinex/manifest.json` | 本地游戏目录需要先安装并启动一次，以生成 interop 程序集 |
@@ -47,13 +47,14 @@ pwsh build/build.ps1 -Pack
 python tools/l10n.py verify
 python tools/fonts.py check
 python -m unittest discover -s tests -v
+dotnet run --project tests/NatsunoAtoZh.Core.Tests/NatsunoAtoZh.Core.Tests.csproj -c Release
 python build/package.py --verify-source
 ```
 
 - `verify` 校验译文 JSONL、记录键分片、占位符、假名、换行和覆盖率。仓库内没有 `build/gen/` 时会自动回退到最新 `sources/` 快照。
 - `fonts.py check` 校验内置字体覆盖全部译文用字和当前源索引用字。
-- `tests/` 是 Python 标准库 `unittest`，不需要游戏文件，可在公开 CI 上运行。
-- 公开 CI（`.github/workflows/checks.yml`）只执行以上检查；完整插件编译需要本地游戏生成的 interop 程序集，建议在发布前本地执行。
+- `tests/` 下的 Python 测试使用标准库 `unittest`；`tests/NatsunoAtoZh.Core.Tests/` 是纯逻辑回归项目，直接链接 `src/NatsunoAtoZh/Core/` 的源码，不依赖 Unity/BepInEx 或游戏文件，两者都可在公开 CI 上运行。
+- 公开 CI（`.github/workflows/checks.yml`）执行以上检查；完整插件编译需要本地游戏生成的 interop 程序集，建议在发布前本地执行。
 - 发布 GitHub Release 后，`.github/workflows/release.yml` 会校验并打包入库 DLL，再自动把 zip 与 `.sha256` 附加到该 Release；`workflow_dispatch` 可用于先验证打包流程。
 
 ## 调试

@@ -1,5 +1,4 @@
 using System;
-using System.Collections.Generic;
 using TMPro;
 using UnityEngine;
 using UnityEngine.UI;
@@ -8,15 +7,6 @@ namespace NatsunoAtoZh;
 
 public class Runner : MonoBehaviour
 {
-    private sealed class TextState
-    {
-        public string Text;
-        public int FontId;
-    }
-
-    private readonly Dictionary<int, TextState> _tmpStates = new Dictionary<int, TextState>();
-    private readonly Dictionary<int, TextState> _uiTextStates = new Dictionary<int, TextState>();
-
     private float _nextSweep;
     private bool _fontWasReady;
     private bool _loggedTmpSweepError;
@@ -48,7 +38,7 @@ public class Runner : MonoBehaviour
                 if (!_fontWasReady)
                 {
                     _fontWasReady = true;
-                    ClearStates();
+                    Plugin.States?.ClearSweepCache();
                     _nextSweep = 0f;
                     Plugin.Logger?.LogInfo("[font] Chinese font ready; re-scanning all texts.");
                 }
@@ -67,7 +57,7 @@ public class Runner : MonoBehaviour
         _nextSweep = Time.unscaledTime + Math.Max(0.5f, Plugin.SweepInterval.Value);
         SweepTmp();
         SweepUiText();
-        fonts?.PruneBindings();
+        Plugin.States?.Prune();
 
         if (!_initialSweepLogged)
         {
@@ -103,25 +93,28 @@ public class Runner : MonoBehaviour
 
             try
             {
-                var id = text.GetInstanceID();
+                var state = Plugin.States?.Get(text);
+                if (state == null)
+                {
+                    continue;
+                }
+
                 var current = text.text;
                 var fontId = GetFontId(text.font);
-
-                if (IsUnchanged(_tmpStates, id, current, fontId))
+                if (state.IsSweepUnchanged(current, fontId))
                 {
                     continue;
                 }
 
                 if (string.IsNullOrEmpty(current))
                 {
-                    Remember(_tmpStates, id, current, fontId);
+                    state.LastOutput = null;
+                    state.RememberSweep(current, fontId);
                     continue;
                 }
 
-                TextApplier.ApplyTmp(
-                    text, MatchMode.Sweep, "sweep",
-                    refresh: true, TmpVerifyMode.ChineseOrDebug, dump: true);
-                Remember(_tmpStates, id, text.text, GetFontId(text.font));
+                Plugin.Pipeline?.ApplySweep(text);
+                state.RememberSweep(text.text, GetFontId(text.font));
             }
             catch (Exception e)
             {
@@ -161,45 +154,28 @@ public class Runner : MonoBehaviour
 
             try
             {
-                var id = text.GetInstanceID();
+                var state = Plugin.States?.Get(text);
+                if (state == null)
+                {
+                    continue;
+                }
+
                 var current = text.text;
                 var fontId = GetFontId(text.font);
-
-                if (IsUnchanged(_uiTextStates, id, current, fontId))
+                if (state.IsSweepUnchanged(current, fontId))
                 {
                     continue;
                 }
 
                 if (string.IsNullOrEmpty(current))
                 {
-                    Remember(_uiTextStates, id, current, GetFontId(text.font));
+                    state.LastOutput = null;
+                    state.RememberSweep(current, fontId);
                     continue;
                 }
 
-                var original = current;
-                TextLanguage.Resolve(current, MatchMode.Sweep, out var translated, out var chinese);
-                if (translated != current)
-                {
-                    Guard.InTranslation = true;
-                    try
-                    {
-                        text.text = translated;
-                    }
-                    finally
-                    {
-                        Guard.InTranslation = false;
-                    }
-
-                    current = translated;
-                    TextDiagnostics.Translation("ui-sweep", text, original, translated);
-                }
-
-                if (!chinese)
-                {
-                    Dumper.Dump("legacy-sweep", current);
-                }
-
-                Remember(_uiTextStates, id, current, GetFontId(text.font));
+                Plugin.Pipeline?.ApplyLegacySweep(text);
+                state.RememberSweep(text.text, GetFontId(text.font));
             }
             catch (Exception e)
             {
@@ -210,37 +186,6 @@ public class Runner : MonoBehaviour
                 }
             }
         }
-    }
-
-    private void ClearStates()
-    {
-        _tmpStates.Clear();
-        _uiTextStates.Clear();
-    }
-
-    private static bool IsUnchanged(
-        Dictionary<int, TextState> states, int id, string text, int fontId)
-    {
-        return states.TryGetValue(id, out var state) &&
-               state.Text == text &&
-               state.FontId == fontId;
-    }
-
-    private static void Remember(
-        Dictionary<int, TextState> states, int id, string text, int fontId)
-    {
-        if (states.TryGetValue(id, out var state))
-        {
-            state.Text = text;
-            state.FontId = fontId;
-            return;
-        }
-
-        states[id] = new TextState
-        {
-            Text = text,
-            FontId = fontId,
-        };
     }
 
     private static int GetFontId(UnityEngine.Object font)
@@ -254,5 +199,4 @@ public class Runner : MonoBehaviour
             return 0;
         }
     }
-
 }

@@ -150,9 +150,7 @@ internal static class TextHooks
     {
         try
         {
-            TextApplier.ApplyTmp(
-                text, MatchMode.Sweep, "onenable",
-                refresh: true, TmpVerifyMode.ChineseOnly, dump: true);
+            Plugin.Pipeline?.ApplyOnEnable(text);
         }
         catch
         {
@@ -162,7 +160,7 @@ internal static class TextHooks
 
     public static void PrefixTmpSetText(TMP_Text __instance, ref string sourceText)
     {
-        TextApplier.ApplySetText(__instance, ref sourceText, "settext");
+        Plugin.Pipeline?.ApplySetText(__instance, ref sourceText, "settext");
     }
 
     public static void PrefixTmpParseInputText(TMP_Text __instance)
@@ -181,9 +179,7 @@ internal static class TextHooks
                 return;
             }
 
-            TextApplier.ApplyTmp(
-                __instance, MatchMode.Sweep, "parse",
-                refresh: false, TmpVerifyMode.None, dump: false);
+            Plugin.Pipeline?.ApplyParse(__instance);
         }
         catch
         {
@@ -194,6 +190,6 @@ internal static class TextHooks
 
     public static void PrefixDialogueText(PixelCrushers.UITextField __instance, ref string value)
     {
-        TextApplier.ApplyFieldText(__instance, ref value);
+        Plugin.Pipeline?.ApplyDialogueField(__instance, ref value);
     }
 }

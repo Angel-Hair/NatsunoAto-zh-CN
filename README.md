@@ -17,11 +17,11 @@
 
 | 路径 | 内容 |
 |---|---|
-| `src/NatsunoAtoZh/` | BepInEx 6 插件源码 |
+| `src/NatsunoAtoZh/` | BepInEx 6 插件源码；`Core/` 为不依赖 Unity/BepInEx 的译文匹配与解析核心 |
 | `translations/zh-CN/` | 已确认的译文 JSONL |
 | `translations/kana_allowlist.txt` | 允许保留假名的专有名词译法 |
 | `tools/` | 提取编排、切批、配对、校验、dump 导入、版本差分与字体检查 |
-| `tests/` | Python 工具链单测 |
+| `tests/` | Python 工具链单测与纯逻辑 C# 回归测试 |
 | `sources/v1.0.13/` | 已确认的源文本索引快照 |
 | `build/` | 构建脚本与安装说明 |
 | `vendor/bepinex/` | BepInEx 元数据、预置配置与许可证（归档不纳入仓库） |

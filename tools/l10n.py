@@ -298,6 +298,34 @@ def audit_translation_store() -> list[str]:
     return errors
 
 
+def audit_runtime_output_collisions(entries: dict[str, dict]) -> list[str]:
+    """Reject source keys that are also outputs of a different translation.
+
+    The runtime recognises an already translated output before source lookup
+    (idempotence). If one source string is itself the output of another record
+    with a different translation, that source would silently stop translating.
+    Identity mappings such as 好感度 -> 好感度 are safe.
+    """
+    outputs: dict[str, list[tuple[str, dict]]] = defaultdict(list)
+    for original, entry in entries.items():
+        outputs[entry["text"]].append((original, entry))
+
+    errors: list[str] = []
+    for original, entry in entries.items():
+        if original not in outputs or entry["text"] == original:
+            continue
+        where = f"{entry.get('file', '?')}:{entry.get('line', '?')}"
+        producers = ", ".join(
+            f"{producer.get('file', '?')}:{producer.get('line', '?')}"
+            for _, producer in outputs[original][:3]
+        )
+        errors.append(
+            f"collision: {where}: source {original[:40]!r} is also a translation "
+            f"output with a different mapping (output from {producers})"
+        )
+    return errors
+
+
 def version_key(value: str) -> tuple:
     parts = re.findall(r"\d+", value)
     return tuple(int(part) for part in parts) if parts else (0,)
@@ -799,6 +827,10 @@ def command_verify(args: argparse.Namespace) -> int:
     for error in layout_errors:
         print(error)
     errors += len(layout_errors)
+    collision_errors = audit_runtime_output_collisions(found)
+    for error in collision_errors:
+        print(error)
+    errors += len(collision_errors)
     kana_allowlist = load_kana_allowlist()
     for original, item in found.items():
         text = item["text"]

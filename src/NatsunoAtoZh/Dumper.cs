@@ -45,9 +45,8 @@ internal static class Dumper
     public static void Dump(string kind, string source)
     {
         if (!Enabled || string.IsNullOrEmpty(source) ||
-            TranslationStore.IsIgnoredText(source) ||
-            !TranslationStore.LooksJapanese(source) ||
-            TranslationStore.IsKnownTranslation(source))
+            TextFilters.IsIgnoredText(source) ||
+            !TextFilters.LooksJapanese(source))
         {
             return;
         }

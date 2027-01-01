@@ -120,5 +120,39 @@ class BatchTests(unittest.TestCase):
                          ["会話一", "会話二"])
 
 
+class RuntimeInvariantTests(unittest.TestCase):
+    def test_identity_source_output_overlap_is_allowed(self) -> None:
+        entries = {
+            "好感度": {
+                "text": "好感度",
+                "file": "translations/zh-CN/u0.jsonl",
+                "line": 1,
+            },
+            "12件": {
+                "text": "12件",
+                "file": "translations/zh-CN/u1.jsonl",
+                "line": 1,
+            },
+        }
+        self.assertEqual(l10n.audit_runtime_output_collisions(entries), [])
+
+    def test_non_identity_source_output_collision_is_rejected(self) -> None:
+        entries = {
+            "小物": {
+                "text": "小物件",
+                "file": "translations/zh-CN/u0.jsonl",
+                "line": 1,
+            },
+            "小物件": {
+                "text": "小物品",
+                "file": "translations/zh-CN/u1.jsonl",
+                "line": 2,
+            },
+        }
+        errors = l10n.audit_runtime_output_collisions(entries)
+        self.assertTrue(any("collision" in error for error in errors), errors)
+        self.assertTrue(any("小物件" in error for error in errors), errors)
+
+
 if __name__ == "__main__":
     unittest.main()

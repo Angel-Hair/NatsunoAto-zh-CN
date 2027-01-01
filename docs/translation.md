@@ -50,6 +50,7 @@
 - 不能残留假名；`・` 和 `ー` 作为标点允许。readme 致谢里的专有名词用 `kana_allowlist.txt` 单独放行。
 - 占位符、TMP 标签及其顺序一致。
 - 换行数量一致。
+- 原文键与任一译文输出重合时，必须是同文翻译；否则运行时会优先把原文视为已翻译输出，`verify` 会报 `collision`。
 
 `tools/l10n.py verify` 再对全部译文检查重复、记录键分片布局、占位符、假名、换行和覆盖率。它会优先使用 `build/gen/records.jsonl`，没有时回退到最新提交的 `sources/v<版本>/records.jsonl.gz`，所以全新检出也能校验；覆盖率以命令输出为准，CI 在每次提交时运行。Python 侧的批次与校验逻辑由 `tests/` 下的 unittest 覆盖。
 

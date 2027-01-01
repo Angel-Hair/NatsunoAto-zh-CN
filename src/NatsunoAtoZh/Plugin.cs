@@ -14,7 +14,7 @@ public sealed class Plugin : BasePlugin
 {
     public const string Guid = "natsunoato.zh";
     public const string PluginName = "NatsunoAto Chinese Localization";
-    public const string PluginVersion = "0.2.5";
+    public const string PluginVersion = "0.3.0";
 
     internal static ManualLogSource Logger;
     internal static string PluginDir;
@@ -24,7 +24,14 @@ public sealed class Plugin : BasePlugin
     internal static ConfigEntry<bool> FontDebug;
     internal static ConfigEntry<string> FontPath;
     internal static ConfigEntry<bool> TextDebug;
+
     internal static FontService Fonts;
+    internal static TranslationCatalog Catalog;
+    internal static TextMatcher Matcher;
+    internal static RuntimeOutputRegistry RuntimeOutputs;
+    internal static TextResolver Resolver;
+    internal static ComponentStateStore States;
+    internal static TextPipeline Pipeline;
 
     public override void Load()
     {
@@ -56,10 +63,12 @@ public sealed class Plugin : BasePlugin
         }
 
         var translationsDir = Path.Combine(PluginDir, "translations", "zh-CN");
-        var loaded = TranslationStore.Load(translationsDir, Logger);
-        Logger.LogInfo("Translations loaded: " + loaded +
-            " (unique source strings: " + TranslationStore.Count + ")");
-        if (loaded == 0)
+        Catalog = TranslationCatalog.Load(
+            translationsDir,
+            message => Logger.LogWarning(message));
+        Logger.LogInfo("Translations loaded: " + Catalog.Count +
+            " (unique source strings: " + Catalog.Count + ")");
+        if (Catalog.Count == 0)
         {
             Logger.LogWarning("No translation JSONL found under " + translationsDir);
         }
@@ -69,8 +78,14 @@ public sealed class Plugin : BasePlugin
         FontDiagnostics.Initialize(Path.Combine(PluginDir, "dump"), Logger, FontDebug.Value);
         TextDiagnostics.Initialize(Logger, TextDebug.Value);
 
-        Fonts = new FontService(Logger, PluginDir, FontPath.Value);
+        RuntimeOutputs = new RuntimeOutputRegistry();
+        Matcher = new TextMatcher(Catalog, RuntimeOutputs);
+        Resolver = new TextResolver(Catalog, Matcher, RuntimeOutputs);
+        States = new ComponentStateStore();
+
+        Fonts = new FontService(Logger, PluginDir, FontPath.Value, Catalog);
         Fonts.TryInitialize();
+        Pipeline = new TextPipeline(Resolver, States, Fonts, Catalog, RuntimeOutputs);
         TextHooks.Apply(Logger);
 
         ClassInjector.RegisterTypeInIl2Cpp<Runner>();

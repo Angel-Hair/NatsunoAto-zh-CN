@@ -17,7 +17,7 @@ internal static class TextDiagnostics
         _debug = debug;
     }
 
-    public static void Translation(string origin, Component owner, string original, string translated)
+    public static void Translation(string origin, Component owner, TextResolution resolution)
     {
         if (!_debug || Seen.Count >= 500)
         {
@@ -25,15 +25,17 @@ internal static class TextDiagnostics
         }
 
         var where = FontDiagnostics.DescribeComponent(owner);
-        var key = origin + "|" + where + "|" + original;
+        var key = origin + "|" + where + "|" + resolution.Input + "|" + resolution.Kind;
         if (!Seen.Add(key))
         {
             return;
         }
 
+        var rule = resolution.Rule == MatchRule.None ? "-" : resolution.Rule.ToString();
         _log?.LogInfo(
-            "[text] " + origin + " " + where + ": " +
-            Preview(original) + " -> " + Preview(translated));
+            "[text] " + origin + " " + resolution.Kind + "/" + rule + " " +
+            where + ": " + Preview(resolution.Input) + " -> " +
+            Preview(resolution.Output));
     }
 
     private static string Preview(string value)

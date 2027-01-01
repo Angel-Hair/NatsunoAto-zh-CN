@@ -1,8 +1,8 @@
 {
   "schema": 1,
-  "version": "0.2.5",
-  "sourceSha256": "4f0806f73d507fadc3705da542531612d55e041ca69da56194e93b88e6b73953",
-  "dllSha256": "b8f63e167df555305f45dc64aee09da9818181482c017fbc0f011c6f36b6db86",
+  "version": "0.3.0",
+  "sourceSha256": "3ad06cb3027b6c2bf0855aa7dcbf842206bf77f379c8e1d934c579687d8f110f",
+  "dllSha256": "407a1dea6e3712ca809f471d6bee84244eab6c0d2dcb7f1b752f7c83d6d7fba4",
   "bepInEx": {
     "version": "6.0.0-be.697",
     "sha256": "616ec7eb06cf11b2a0000e8fcef04d1b12bb58e84a2e0bdac9523234fc193ceb"
